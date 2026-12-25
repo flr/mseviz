@@ -6,18 +6,20 @@ Authors@R: c(person(given = "Iago", family = "Mosqueira", role = c("aut", "cre")
 Description: A set of plots and visualization tools to explore and present the
   results of Management Strategy Evaluation (MSE) analyses.
 Depends:
+  R(>= 4.0),
+  methods,
+  FLCore,
   ggplotFL,
-  data.table,
-  patchwork
+  mse
 Imports:
-  xtable
+  data.table,
+  patchwork,
+  xtable,
+  scales
 Suggests:
-  testthat,
-  knitr,
-  rmarkdown
-VignetteBuilder: knitr
-License: EUPL
+  testthat
+License: EUPL-1.2
 LazyLoad: Yes
 LazyData: No
 BugReports: https://github.com/iagomosqueira/mseviz/issues
-RoxygenNote: 7.2.3
+Config/roxygen2/version: 8.1.2

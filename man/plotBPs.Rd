@@ -22,24 +22,25 @@ Boxplot by MP for a range of statistics
 Figure 3
 }
 \examples{
-data(perf)
-# A data.table of performance statistics per run,
-head(perf)
-# plot selected statistics
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"))
+data(perf_long)
+# Plot all statistics
+plotBPs(perf_long)
+# Plot selected statistics
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"))
 # Use FLR's own colourblind-friendly palette
-plotBPs(perf, statistics=c("SB0", "FMSY", "green")) +
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
   scale_fill_flr()
 # Add targets and limits by statistics, as named vectors
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"),
-  target=c(SB0=0.40, FMSY=1, green=0.5), limit=c(SB0=0.10))
-# Add references inm gray
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"),
-  reference=c(SB0=0.50))
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+  target = c(SBMSY = 1, FMSY = 1, PSBlim = 0.05), limit = c(FMSY = 1))
+# Add references in gray
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+  reference = c(PSBlim = 0.05))
 # size controls the diameter of the point behind thin boxplots
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"), size=3)
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"), size = 3)
 # Signal MPs by type (color) and target level (hue)
-plotBPs(perf, statistics=c("SB0", "FMSY", "green")) +
-scale_fill_manual(values=c("#f70e4a", "#fa537d", "#fc98b1",
- "#1189af", "#30beeb", "#83d8f3"))
+plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
+  scale_fill_manual(values = c(
+    "#f70e4a", "#fa537d", "#fc98b1",
+    "#1189af", "#30beeb", "#83d8f3"))
 }

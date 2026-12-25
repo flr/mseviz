@@ -13,32 +13,28 @@
 #' Boxplot by MP for a range of statistics
 #' Figure 3
 #' @examples
-#' data(perf)
-#' # A data.table of performance statistics per run,
-#' head(perf)
-#' # plot selected statistics
-#' plotBPs(perf, statistics = c("SB0", "FMSY", "green"))
+#' data(perf_long)
+#' # Plot all statistics
+#' plotBPs(perf_long)
+#' # Plot selected statistics
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"))
 #' # Use FLR's own colourblind-friendly palette
-#' plotBPs(perf, statistics = c("SB0", "FMSY", "green")) +
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
 #'   scale_fill_flr()
 #' # Add targets and limits by statistics, as named vectors
-#' plotBPs(perf,
-#'   statistics = c("SB0", "FMSY", "green"),
-#'   target = c(SB0 = 0.40, FMSY = 1, green = 0.5), limit = c(SB0 = 0.10)
-#' )
-#' # Add references inm gray
-#' plotBPs(perf,
-#'   statistics = c("SB0", "FMSY", "green"),
-#'   reference = c(SB0 = 0.50)
-#' )
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+#'   target = c(SBMSY = 1, FMSY = 1, PSBlim = 0.05), limit = c(FMSY = 1))
+#' # Add references in gray
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+#'   reference = c(PSBlim = 0.05))
 #' # size controls the diameter of the point behind thin boxplots
-#' plotBPs(perf, statistics = c("SB0", "FMSY", "green"), size = 3)
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"), size = 3)
 #' # Signal MPs by type (color) and target level (hue)
-#' plotBPs(perf, statistics = c("SB0", "FMSY", "green")) +
+#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
 #'   scale_fill_manual(values = c(
 #'     "#f70e4a", "#fa537d", "#fc98b1",
-#'     "#1189af", "#30beeb", "#83d8f3"
-#'   ))
+#'     "#1189af", "#30beeb", "#83d8f3"))
+
 plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
   target = missing, limit = missing, reference = missing,
   yminmax = c(0.10, 0.90), lowupp = c(0.25, 0.75), show.mean = NULL) {
@@ -156,8 +152,8 @@ plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
 #' Trade-offs plot by MP for a range of statistics
 #' Figure 4
 #' @examples
-#' data(perf)
-#' plotTOs(perf, x = "C", y = c("FMSY", "risk1", "SB0"))
+#' data(perf_long)
+#' plotTOs(perf_long, x = "C", y = c("FMSY", "risk1", "SB0"))
 
 plotTOs <- function(  data, x = unique(data$statistic)[1],
   y = setdiff(unique(data$statistic), x), probs = c(0.10, 0.50, 0.90),
@@ -215,9 +211,9 @@ plotTOs <- function(  data, x = unique(data$statistic)[1],
 # kobeMPs {{{
 
 #' @examples
-#' data(perf)
-#' kobeMPs(perf)
-#' kobeMPs(perf, Ftarget = 0.80, SBtarget = 0.80)
+#' data(perf_long)
+#' kobeMPs(perf_long)
+#' kobeMPs(perf_long, Ftarget = 0.80, SBtarget = 0.80)
 kobeMPs <- function(
   data, x = "SBMSY", y = "FMSY", SBlim = 0.40, Flim = 1.4, Ftarget = NULL,
   SBtarget = NULL, probs = c(0.10, 0.50, 0.90), size = 0.75, alpha = 1) {
@@ -373,7 +369,7 @@ kobeTimeSeries <- function(perfts) {
     # theme(legend.position = c(.85, .15)) +
     theme(legend.position = "bottom", 
     legend.justification = ifelse(nlab == 1, "left", "center")) +
-    scale_y_continuous(labels = scales::percent)
+    scale_y_continuous(labels = percent)
 
 } # }}}
 

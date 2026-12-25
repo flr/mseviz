@@ -11,6 +11,7 @@ plotTOs(
   y = setdiff(unique(data$statistic), x),
   probs = c(0.1, 0.5, 0.9),
   size = 0.5,
+  linewidth = size,
   alpha = 0.75
 )
 }
@@ -19,6 +20,6 @@ Trade-offs plot by MP for a range of statistics
 Figure 4
 }
 \examples{
-data(perf)
-plotTOs(perf, x="C", y=c("SBMSY", "FMSY", "green", "SB0"))
+data(perf_long)
+plotTOs(perf_long, x = "C", y = c("FMSY", "risk1", "SB0"))
 }

@@ -1,7 +1,18 @@
+import("methods")
+import("FLCore")
 import("ggplotFL")
 import("data.table")
+import("mse")
 import("xtable")
 import("patchwork")
-importFrom("stats", "quantile")
-importFrom("utils", "data")
+
+importFrom("scales",
+  "percent")
+
+importFrom("stats",
+  "as.formula",
+  "mad",
+  "setNames",
+  "uniroot")
+
 exportPattern("^[^\\.]")

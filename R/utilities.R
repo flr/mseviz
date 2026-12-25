@@ -21,7 +21,7 @@ ggplot_add.facet_limits <- function(object, plot, object_name) {
   prob_pattern <- object$prob_pattern
   
   vars <- unique(data[[variable_col]])
-  sentinels <- data.table::rbindlist(lapply(vars, \(v) {
+  sentinels <- data.table::rbindlist(lapply(vars, function(v) {
     upper <- if (grepl(prob_pattern, v)) 1 else NA_real_
     data.table::data.table(variable = v, value = c(0, upper))
   }))[!is.na(value)]
