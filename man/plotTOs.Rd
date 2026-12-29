@@ -2,24 +2,75 @@
 % Please edit documentation in R/plots.R
 \name{plotTOs}
 \alias{plotTOs}
-\title{Trade-offs plot by MP for a range of statistics
-Figure 4}
+\title{Trade-offs plot by MP for a set of performance statistics}
 \usage{
 plotTOs(
   data,
   x = unique(data$statistic)[1],
   y = setdiff(unique(data$statistic), x),
   probs = c(0.1, 0.5, 0.9),
-  size = 0.5,
-  linewidth = size,
+  size = 4,
+  linewidth = 0.5,
   alpha = 0.75
 )
 }
+\arguments{
+\item{data}{A \code{data.table} of performance statistics in long format, with
+columns \code{statistic}, \code{name}, \code{data} (the values), \code{year} and \code{mp}, for a
+single year or period. An optional \code{label} column sets how MPs are named.
+Otherwise \code{mp} is used. Every MP must have every plotted statistic.
+\strong{Note:} \code{label} is added or converted to a factor by reference, so the
+object passed in is modified.}
+
+\item{x}{Name of the single statistic for the x axis. Defaults to the first
+one in \code{data}.}
+
+\item{y}{Character vector of statistics for the y axis, one per panel.
+Defaults to all statistics other than \code{x}. Panel order follows \code{name}, not
+the order of \code{y}.}
+
+\item{probs}{Numeric vector of three increasing quantiles: lower end of the
+lines, point, and upper end of the lines.}
+
+\item{size}{Default value for \code{linewidth}. It does not change the size of
+the points.}
+
+\item{linewidth}{Width of the quantile lines.}
+
+\item{alpha}{Transparency of the quantile lines.}
+}
+\value{
+A \code{ggplot} object, which can be modified with further \code{ggplot2}
+layers and scales.
+}
 \description{
-Trade-offs plot by MP for a range of statistics
-Figure 4
+Plots one performance statistic, on the x axis, against one or more others,
+with a panel for each y statistic (Figure 4). For each management procedure
+(MP), the point marks the central quantile and the crossed lines span the
+outer quantiles of both statistics.
 }
 \examples{
-data(perf_long)
-plotTOs(perf_long, x = "C", y = c("FMSY", "risk1", "SB0"))
+data(pleruns)
+# Get long-term performance
+perf <- performance(pleruns, period=list(long=2041:2055))
+# Plot catch against all other statistics
+plotTOs(perf, x = "C")
+# Plot selected statistics
+plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim"))
+# Use FLR's own colourblind-friendly palette
+plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim")) +
+  scale_fill_flr()
+# Add a reference line on the x axis
+plotTOs(perf, x = "SBMSY", y = c("FMSY", "PSBlim")) +
+  geom_vline(xintercept = 1, linetype = "longdash", colour = "gray")
+# Show a narrower range of quantiles
+plotTOs(perf, x = "C", y = c("SBMSY", "FMSY"),
+  probs = c(0.25, 0.50, 0.75))
+# Thicker quantile lines
+plotTOs(perf, x = "C", y = c("SBMSY", "FMSY"), linewidth = 1)
+# Signal six MPs by type (hue) and target level (lightness)
+plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim")) +
+  scale_fill_manual(values = c(
+    "#f70e4a", "#fa537d", "#fc98b1",
+    "#1189af", "#30beeb", "#83d8f3"))
 }

@@ -6,44 +6,82 @@
 #
 # Distributed under the terms of the European Union Public Licence (EUPL) V.1.1.
 
-# - PLOT from performance
-
 # plotBPs {{{
 
-#' Boxplot by MP for a range of statistics
-#' Figure 3
+#' Boxplot by MP for a set of performance statistics
+#'
+#' Draws one boxplot per management procedure (MP), with a panel for each
+#' performance statistic. By default the box spans the 0.25 to 0.75 quantiles,
+#' the whiskers the 0.10 to 0.90 quantiles, and the line and point mark the
+#' median. No outliers are drawn.
+#'
+#' Panels are wrapped by statistic if `data` holds a single `biol`, and laid
+#' out as a statistic by `biol` grid otherwise.
+#'
+#' @param data A `data.table` of performance statistics in long format, for a
+#'   single year, with columns `statistic`, `name`, `data` (the values), `year`,
+#'   `biol` and `mp`. An optional `label` column sets how MPs are named and,
+#'   if a factor, how they are ordered. Otherwise `mp` is used, in order of
+#'   appearance. Values of `name` are parsed as plotmath expressions to label
+#'   the panels. **Note:** `label` is added or converted to a factor by
+#'   reference, so the object passed in is modified.
+#' @param statistics Character vector of statistics to plot, matched against
+#'   `data$statistic`. Also sets the order of the panels. Defaults to all
+#'   statistics in `data`.
+#' @param size Size of the point drawn at the centre of each box, which keeps
+#'   very thin boxes visible.
+#' @param target,limit,reference Named numeric vectors, with names matching
+#'   values of `statistic`, giving horizontal lines to add to those panels.
+#'   Targets are drawn in green, limits in red and references in gray. Omit the
+#'   argument to draw no line; do not pass `NULL`.
+#' @param yminmax Numeric vector of length two with the quantiles for the lower
+#'   and upper ends of the whiskers.
+#' @param lowupp Numeric vector of length two with the quantiles for the lower
+#'   and upper edges of the box.
+#' @param show.mean Character vector of statistics for which the mean replaces
+#'   the median, both as the line and the point. Point is then coloured black.
+#'
+#' @return A `ggplot` object, which can be modified with further `ggplot2`
+#'   layers and scales.
+#'
+#' @export
+#'
 #' @examples
-#' data(perf_long)
+#' data(pleruns)
+#' # Get long-term performance
+#' perf <- performance(pleruns, period=list(long=2041:2055))
 #' # Plot all statistics
-#' plotBPs(perf_long)
+#' plotBPs(perf)
 #' # Plot selected statistics
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"))
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"))
 #' # Use FLR's own colourblind-friendly palette
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim")) +
 #'   scale_fill_flr()
-#' # Add targets and limits by statistics, as named vectors
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+#' # Add targets and limits by statistic, as named vectors
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"),
 #'   target = c(SBMSY = 1, FMSY = 1, PSBlim = 0.05), limit = c(FMSY = 1))
 #' # Add references in gray
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"),
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"),
 #'   reference = c(PSBlim = 0.05))
-#' # size controls the diameter of the point behind thin boxplots
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim"), size = 3)
-#' # Signal MPs by type (color) and target level (hue)
-#' plotBPs(perf_long, statistics = c("SBMSY", "FMSY", "PSBlim")) +
+#' # size controls the diameter of the point drawn on each box
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"), size = 3)
+#' # Signal six MPs by type (hue) and target level (lightness)
+#' plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim")) +
 #'   scale_fill_manual(values = c(
 #'     "#f70e4a", "#fa537d", "#fc98b1",
 #'     "#1189af", "#30beeb", "#83d8f3"))
+#' @export
 
 plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
-  target = missing, limit = missing, reference = missing,
+  target = NULL, limit = NULL, reference = NULL,
   yminmax = c(0.10, 0.90), lowupp = c(0.25, 0.75), show.mean = NULL) {
+
+  # KEEP original data untouched
+  data <- copy(data)
 
   # check single year 
   if(length(data[, unique(year)]) > 1)
     stop("plotBPs currently only works for a single 'year', please subset or aggregate")
-    # data <- data[, .(data=mean(data)), by=.(om, statistic, name, desc, iter,
-    #   type, run, mp, label)]
 
   # CHECK quantiles
   if (any(c(length(yminmax), length(lowupp)) != 2)) {
@@ -76,26 +114,28 @@ plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
   by = .(label, statistic, name, year, biol)]
 
   # MERGE name + year if needed
-  id <- dat[, length(unique(year)) == 2, by = name]
-  dat[name %in% as.character(id[id$V1, name]),
-    name := as.character(paste0(name, " (", year, ")"))]
+  # id <- dat[, length(unique(year)) == 2, by = name]
+  # dat[name %in% as.character(id[id$V1, name]),
+  #  name := as.character(paste0(name, " (", year, ")"))]
 
-  # MEAN for show.mean statistics
-  if (!is.null(show.mean)) {
-    dat[statistic %in% show.mean, middle := mean]
-  }
+  # CENTRAL tendency: mean for show.mean (tuned)
+  dat[, tuned := statistic %in% show.mean]
+  dat[tuned == TRUE, middle := mean]
 
-  # PLOT
+  # PLOT data ~ label, colour by label
   p <- ggplot(dat, aes(x = label, ymin = ymin, lower = lower, middle = middle,
-      upper = upper, ymax = ymax, fill = label, group=label)) +
-    # data ~ label, colour by label
-    # PLOT boxplot by label
-    geom_boxplot(stat = "identity") +
-    # PLOT point by label, useful if boxplot is very thin
-    geom_point(aes(x = label, y = middle), colour = "black", size = size * 1.20,
+    upper = upper, ymax = ymax, fill = label, group=label)) +
+    # BOX line at chosen central tendency, circle as legend key
+    geom_boxplot(stat = "identity", key_glyph = "point") +
+    # CIRCLE filled with MP colour (median)
+    geom_point(aes(x = label, y = middle, fill = label), shape = 21,
+      colour = "black", size = size, stroke = 1, inherit.aes = FALSE) +
+    # BLACK circle on top for tuned statistics (mean)
+    geom_point(data = dat[tuned == TRUE], aes(x = label, y = middle),
+      shape = 21, colour = "black", fill = "black", size = size, stroke = 1,
       inherit.aes = FALSE) +
-    geom_point(aes(x = label, y = middle, fill = label, colour = NULL), shape = 21,
-      size = size, inherit.aes = FALSE) +
+    guides(fill = guide_legend(override.aes = list(shape = 21,
+      colour = "black", size = size))) +
     # DELETE axis labels, LEGEND in 6th panel
     xlab("") + ylab("") +
     # TODO legend pos by no. of panels
@@ -112,36 +152,30 @@ plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
   # TODO: ADD white and dotted line at median (mean) for show.mean facets
 
   # TARGET
-  if (!missing(target)) {
+  if (!is.null(target)) {
     nms <- names(target)
-    dat <- data[statistic %in% nms, ]
+    dat <- unique(data[statistic %in% nms, .(statistic, name, biol)])
     dat[, target := unlist(..target)[match(statistic, nms)]]
-    p <- p + geom_hline(
-      data = dat, aes(yintercept = target), colour = "green",
-      linetype = "longdash", size = 1
-    )
+    p <- p + geom_hline(data = dat, aes(yintercept = target),
+      colour = "green", linetype = "longdash", linewidth=1)
   }
 
   # LIMIT
   if (!missing(limit)) {
     nms <- names(limit)
-    dat <- data[statistic %in% nms, ]
+    dat <- unique(data[statistic %in% nms, .(statistic, name, biol)])
     dat[, limit := unlist(..limit)[match(statistic, nms)]]
-    p <- p + geom_hline(
-      data = dat, aes(yintercept = limit), colour = "red",
-      linetype = "longdash", size = 1
-    )
+    p <- p + geom_hline(data = dat, aes(yintercept = limit),
+      colour = "red", linetype = "longdash", linewidth = 1)
   }
 
   # REFERENCE
   if (!missing(reference)) {
     nms <- names(reference)
-    dat <- data[statistic %in% nms, ]
-    dat[, reference := unlist(reference)[match(statistic, nms)]]
-    p <- p + geom_hline(
-      data = dat, aes(yintercept = reference), colour = "gray",
-      linetype = "longdash", size = 1
-    )
+    dat <- unique(data[statistic %in% nms, .(statistic, name, biol)])
+    dat[, reference := unlist(..reference)[match(statistic, nms)]]
+    p <- p + geom_hline(data = dat, aes(yintercept = reference),
+      colour = "gray", linetype = "longdash", linewidth = 1)
   }
 
   return(p)
@@ -149,15 +183,85 @@ plotBPs <- function(data, statistics = unique(data$statistic), size = 3,
 
 # plotTOs {{{
 
-#' Trade-offs plot by MP for a range of statistics
-#' Figure 4
+#' Trade-offs plot by MP for a set of performance statistics
+#'
+#' Plots one performance statistic, on the x axis, against one or more others,
+#' with a panel for each y statistic (Figure 4). For each management procedure
+#' (MP), the point marks the central quantile and the crossed lines span the
+#' outer quantiles of both statistics.
+#'
+#' @param data A `data.table` of performance statistics in long format, with
+#'   columns `statistic`, `name`, `data` (the values), `year` and `mp`, for a
+#'   single year or period. An optional `label` column sets how MPs are named.
+#'   Otherwise `mp` is used. Every MP must have every plotted statistic.
+#'   **Note:** `label` is added or converted to a factor by reference, so the
+#'   object passed in is modified.
+#' @param x Name of the single statistic for the x axis. Defaults to the first
+#'   one in `data`.
+#' @param y Character vector of statistics for the y axis, one per panel.
+#'   Defaults to all statistics other than `x`. Panel order follows `name`, not
+#'   the order of `y`.
+#' @param probs Numeric vector of three increasing quantiles: lower end of the
+#'   lines, point, and upper end of the lines.
+#' @param size Default value for `linewidth`. It does not change the size of
+#'   the points.
+#' @param linewidth Width of the quantile lines.
+#' @param alpha Transparency of the quantile lines.
+#'
+#' @return A `ggplot` object, which can be modified with further `ggplot2`
+#'   layers and scales.
+#'
+#' @export
+#'
 #' @examples
-#' data(perf_long)
-#' plotTOs(perf_long, x = "C", y = c("FMSY", "risk1", "SB0"))
+#' data(pleruns)
+#' # Get long-term performance
+#' perf <- performance(pleruns, period=list(long=2041:2055))
+#' # Plot catch against all other statistics
+#' plotTOs(perf, x = "C")
+#' # Plot selected statistics
+#' plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim"))
+#' # Use FLR's own colourblind-friendly palette
+#' plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim")) +
+#'   scale_fill_flr()
+#' # Add a reference line on the x axis
+#' plotTOs(perf, x = "SBMSY", y = c("FMSY", "PSBlim")) +
+#'   geom_vline(xintercept = 1, linetype = "longdash", colour = "gray")
+#' # Show a narrower range of quantiles
+#' plotTOs(perf, x = "C", y = c("SBMSY", "FMSY"),
+#'   probs = c(0.25, 0.50, 0.75))
+#' # Thicker quantile lines
+#' plotTOs(perf, x = "C", y = c("SBMSY", "FMSY"), linewidth = 1)
+#' # Signal six MPs by type (hue) and target level (lightness)
+#' plotTOs(perf, x = "C", y = c("SBMSY", "FMSY", "PSBlim")) +
+#'   scale_fill_manual(values = c(
+#'     "#f70e4a", "#fa537d", "#fc98b1",
+#'     "#1189af", "#30beeb", "#83d8f3"))
+#' @export
 
-plotTOs <- function(  data, x = unique(data$statistic)[1],
+plotTOs <- function(data, x = unique(data$statistic)[1],
   y = setdiff(unique(data$statistic), x), probs = c(0.10, 0.50, 0.90),
-  size = 0.50, linewidth=size, alpha = 0.75) {
+  size = 4, linewidth=0.5, alpha = 0.75) {
+
+  # COPY data to avoid modifying original
+  data <- copy(data)
+
+  # CHECK single year 
+  if(length(data[, unique(year)]) > 1)
+    stop("plotBPs currently only works for a single 'year', please subset or aggregate")
+
+  # CHECK
+  stopifnot(
+    # x is of length 1
+    "'x' must be a single statistic found in data$statistic" =
+      length(x) == 1 && x %in% data$statistic,
+    # y is present in data$statistic
+    "'y' must be present in data$statistic" =
+      y %in% data$statistic,
+    # probs is of length 3, increasing 0-1
+    "'probs' must be three increasing values between 0 and 1" =
+      is.numeric(probs) && length(probs) == 3 && !anyNA(probs) &&
+      all(probs >= 0 & probs <= 1) && !is.unsorted(probs, strictly = TRUE))
 
   # SET label if missing
   if (is.null(data[["label"]])) {
@@ -184,10 +288,10 @@ plotTOs <- function(  data, x = unique(data$statistic)[1],
   setnames(datx, seq(5, 4 + length(probs)), paste0("x", probs))
 
   # MERGE x into y
-  dat <- cbind(daty, datx[, -(1:4)])
+  dat <- merge(daty, datx[, !c("statistic", "name")], by = c("label", "year"))
 
   p <- ggplot(dat, aes(x = !!xsyms[[2]], y = !!ysyms[[2]])) +
-    xlab(parse(text = paste0('"', unique(datx$name), '"'))) +
+    xlab(parse(text = as.character(unique(datx$name)))) +
     ylab("") +
     # PLOT lines
     geom_linerange(aes(ymin = !!ysyms[[1]], ymax = !!ysyms[[3]]),
@@ -199,7 +303,7 @@ plotTOs <- function(  data, x = unique(data$statistic)[1],
       alpha = alpha
     ) +
     # PLOT median dots
-    geom_point(aes(fill = label), shape = 21, size = 4) +
+    geom_point(aes(fill = label), shape = 21, size = size) +
     facet_wrap(~name, scales = "free_y", labeller = "label_parsed") +
     scale_shape(solid = FALSE) +
     theme(legend.title = element_blank())
@@ -208,243 +312,487 @@ plotTOs <- function(  data, x = unique(data$statistic)[1],
 }
 # }}}
 
-# kobeMPs {{{
+    # kobeMPs {{{
 
-#' @examples
-#' data(perf_long)
-#' kobeMPs(perf_long)
-#' kobeMPs(perf_long, Ftarget = 0.80, SBtarget = 0.80)
-kobeMPs <- function(
-  data, x = "SBMSY", y = "FMSY", SBlim = 0.40, Flim = 1.4, Ftarget = NULL,
-  SBtarget = NULL, probs = c(0.10, 0.50, 0.90), size = 0.75, alpha = 1) {
+    #' Kobe plot by MP
+    #'
+    #' Plots relative spawning biomass against relative fishing mortality for each
+    #' management procedure (MP), over the four coloured Kobe quadrants. The point
+    #' marks the median and the crossed lines span the outer quantiles. With
+    #' several years, a thin line joins the annual medians, a faded point marks the
+    #' first year, and the point and quantile lines show the last year.
+    #'
+    #' @param data A `data.table` of performance statistics in long format, with
+    #'   columns `statistic`, `name`, `data` (the values), `year` and `mp`. With
+    #'   several years, `year` must be numeric or convertible to numeric. An
+    #'   optional `label` column sets how MPs are named. Otherwise `mp` is used.
+    #' @param x,y Names of the statistics for the x and y axes. The axis titles are
+    #'   always SB/SBMSY and F/FMSY, whatever is chosen here.
+    #' @param SBlim,Flim Biomass and fishing mortality limits, drawn in gray. Set
+    #'   either to `NULL` to draw neither.
+    #' @param Ftarget,SBtarget Targets, drawn as dashed lines. Both must be given
+    #'   for them to be drawn.
+    #' @param probs Numeric vector of three increasing quantiles: lower end of the
+    #'   lines, point, and upper end of the lines. The second must be 0.50.
+    #' @param size Width of the quantile lines. It does not change the size of the
+    #'   points.
+    #' @param alpha Transparency of the quantile lines.
+    #'
+    #' @return A `ggplot` object, which can be modified with further `ggplot2`
+    #'   layers, scales and facets.
+    #'
+    #' @examples
+    #' data(pleruns)
+    #' # Get long-term performance
+    #' perf <- performance(pleruns, period=list(long=2041:2055))
+    #' # Default Kobe plot
+    #' kobeMPs(perf)
+    #' # Add targets
+    #' kobeMPs(perf, Ftarget = 0.80, SBtarget = 0.80)
+    #' # Remove the limits
+    #' kobeMPs(perf, SBlim = NULL, Flim = NULL)
+    #' # Show a narrower range of quantiles
+    #' kobeMPs(perf, probs = c(0.25, 0.50, 0.75))
+    #' # Use FLR's own colourblind-friendly palette for the MPs
+    #' kobeMPs(perf) +
+    #'   scale_fill_flr()
+    #' # One panel per MP
+    #' kobeMPs(perf) +
+    #'   facet_wrap(~label)
+    #' @export
 
-  # SET label if missing
-  if (is.null(data[["label"]])) {
-    data[, label := mp]
-  }
+    kobeMPs <- function(data, x = "SBMSY", y = "FMSY",
+      SBlim = 0.40, Flim = 1.4, Ftarget = NULL, SBtarget = NULL,
+      probs = c(0.10, 0.50, 0.90), size = 0.75, alpha = 1) {
 
-  # CALCULATE quantiles
-  data <- data[, as.list(quantile(data, probs = probs, na.rm = TRUE)),
-    keyby = list(statistic, name, year, label)]
+      # COPY data to avoid modifying original
+      data <- copy(data)
 
-  # GET probs names
-  xnprobs <- paste0("x", paste0(probs * 100, "%"))
-  ynprobs <- paste0("y", paste0(probs * 100, "%"))
-
-  # SET as symbools
-  xsyms <- syms(xnprobs)
-  ysyms <- syms(ynprobs)
-
-  # SUBSET statistics
-  daty <- data[statistic %in% y, ]
-  setnames(daty, seq(5, 4 + length(probs)), ynprobs)
-  datx <- data[statistic %in% x, ]
-  setnames(datx, seq(5, 4 + length(probs)), xnprobs)
-
-  # READJUST limits
-  xlim <- ceiling(max(datx[[xnprobs[length(probs)]]]) * 2) / 2
-  ylim <- ceiling(max(daty[[ynprobs[length(probs)]]]) * 2) / 2
-
-  # MERGE x into y
-  data <- cbind(daty, datx[, -(1:4)])
-
-  # PLOT
-  p <- ggplot(data, aes(x = `x50%`, y = `y50%`)) +
-    # DRAW Kobe background
-    geom_rect(aes(xmin = 1, xmax = Inf, ymin = 0, ymax = 1),
-      colour = "green",
-      fill = "green"
-    ) +
-    geom_rect(aes(xmin = 0, xmax = 1, ymin = 0, ymax = 1),
-      colour = "yellow",
-      fill = "yellow"
-    ) +
-    geom_rect(aes(xmin = 1, xmax = Inf, ymin = 1, ymax = Inf),
-      colour = "orange",
-      fill = "orange"
-    ) +
-    geom_rect(aes(xmin = 0, xmax = 1, ymin = 1, ymax = Inf),
-      colour = "red",
-      fill = "red"
-    ) +
-    # DRAW central GRID
-    geom_hline(aes(yintercept = 1)) +
-    geom_vline(aes(xintercept = 1)) +
-    # SET lims
-    scale_x_continuous(expand = c(0, 0), limits = c(0, xlim)) +
-    scale_y_continuous(expand = c(0, 0), limits = c(0, ylim)) +
-    # DROP background grid
-    theme(
-      panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
-      panel.background = element_blank(), axis.line = element_blank()
-    ) +
-    # PLOT lines
-    geom_linerange(aes(ymin = !!ysyms[[1]], ymax = !!ysyms[[3]]),
-      size = size, alpha = alpha) +
-    geom_linerange(aes(xmin = !!xsyms[[1]], xmax = !!xsyms[[3]]),
-      size = size, alpha = alpha) +
-    # PLOT median dots
-    geom_point(aes(fill = label), shape = 21, size = 4) +
-    scale_shape(solid = FALSE) +
-    theme(legend.title = element_blank()) +
-    # LABELS
-    labs(x = expression(SB / SB[MSY]), y = expression(F / F[MSY]))
-
-  # Limit
-  if (!is.null(SBlim) & !is.null(Flim)) {
-    p <- p +
-      annotate(
-        geom = "segment", x = SBlim, xend = Inf, y = Flim, yend = Flim,
-        colour = "gray"
-      ) +
-      annotate(
-        geom = "segment", x = SBlim, xend = SBlim, y = 0, yend = Flim,
-        colour = "gray"
-      ) +
-      annotate("text",
-        x = SBlim, y = 0.10, hjust = -0.10,
-        label = "SB[lim]", parse = TRUE
-      ) +
-      annotate("text",
-        x = xlim * 0.90, y = Flim, vjust = -0.10,
-        label = "F[lim]", parse = TRUE
+      # CHECK
+      stopifnot(
+        # x and y in statistics
+        "'x' and 'y' must each be one statistic in data$statistic" =
+          length(x) == 1 && length(y) == 1 && all(c(x, y) %in% data$statistic),
+        # probs is of length 3, increasing 0-1 with 0.5 in the middle
+        "'probs' must be three increasing values with 0.5 in the middle" =
+          is.numeric(probs) && length(probs) == 3 && !anyNA(probs) &&
+          all(probs >= 0 & probs <= 1) && !is.unsorted(probs, strictly = TRUE) &&
+          probs[2] == 0.5,
+        # every MP has x and y in every year
+        "every MP must have both 'x' and 'y' for the same years" = {
+          yrs <- unique(data[statistic %in% c(x, y), .(mp, statistic, year)])
+          nrow(yrs) == uniqueN(data$mp) * uniqueN(c(x, y)) * uniqueN(yrs$year)
+        }
       )
-  }
 
-  # Target
-  if (!is.null(SBtarget) & !is.null(Ftarget)) {
-    p <- p +
-      annotate(
-        geom = "segment", x = SBtarget, xend = Inf, y = Ftarget, yend = Ftarget,
-        size = 0.25, linetype = 2
-      ) +
-      annotate(
-        geom = "segment", x = SBtarget, xend = SBtarget, y = 0, yend = Ftarget,
-        size = 0.25, linetype = 2
-      ) +
-      annotate("text",
-        x = SBtarget, y = 0.10, hjust = -0.10,
-        label = "SB[targ]", parse = TRUE
-      ) +
-      annotate("text",
-        x = xlim * 0.90, y = Ftarget, vjust = -0.10,
-        label = "F[targ]", parse = TRUE
+      # SET numeric years if more than one, to sort them in time
+      multi <- uniqueN(data$year) > 1
+      if (multi) {
+        yr <- suppressWarnings(as.numeric(as.character(data$year)))
+        if (anyNA(yr))
+          stop("with multiple years, 'year' must be numeric")
+        data[, year := yr]
+      }
+
+      # SET label if missing
+      if (is.null(data[["label"]])) {
+        data[, label := mp]
+      }
+
+      # CALCULATE quantiles
+      data <- data[, as.list(quantile(data, probs = probs, na.rm = TRUE)),
+        keyby = list(statistic, name, year, label)]
+
+      # GET probs names
+      xnprobs <- paste0("x", paste0(probs * 100, "%"))
+      ynprobs <- paste0("y", paste0(probs * 100, "%"))
+
+      # SET as symbols
+      xsyms <- syms(xnprobs)
+      ysyms <- syms(ynprobs)
+
+      # SUBSET statistics
+      daty <- data[statistic %in% y, ]
+      setnames(daty, seq(5, 4 + length(probs)), ynprobs)
+      datx <- data[statistic %in% x, ]
+      setnames(datx, seq(5, 4 + length(probs)), xnprobs)
+
+      # MERGE x and y by MP and year, in time order
+      dat <- merge(daty, datx[, !c("statistic", "name")],
+        by = c("label", "year"))
+      setorder(dat, label, year)
+
+      # FIRST and LAST year by MP
+      first <- dat[, .SD[1L], by = label]
+      last <- dat[, .SD[.N], by = label]
+
+      # READJUST limits to include all that is drawn
+      xlim <- max(2, ceiling(c(dat[[xnprobs[2]]], last[[xnprobs[3]]],
+        SBlim, SBtarget) * 2) / 2, na.rm = TRUE)
+      ylim <- max(2, ceiling(c(dat[[ynprobs[2]]], last[[ynprobs[3]]],
+        Flim, Ftarget) * 2) / 2, na.rm = TRUE)
+
+      # PLOT
+      p <- ggplot(dat, aes(x = `x50%`, y = `y50%`)) +
+        # DRAW Kobe background
+        annotate("rect", xmin = 1, xmax = Inf, ymin = 0, ymax = 1,
+          colour = "green", fill = "green") +
+        annotate("rect", xmin = 0, xmax = 1, ymin = 0, ymax = 1,
+          colour = "yellow", fill = "yellow") +
+        annotate("rect", xmin = 1, xmax = Inf, ymin = 1, ymax = Inf,
+          colour = "orange", fill = "orange") +
+        annotate("rect", xmin = 0, xmax = 1, ymin = 1, ymax = Inf,
+          colour = "red", fill = "red") +
+        # DRAW central GRID
+        geom_hline(yintercept = 1) +
+        geom_vline(xintercept = 1) +
+        # SET lims
+        scale_x_continuous(expand = c(0, 0), limits = c(0, xlim)) +
+        scale_y_continuous(expand = c(0, 0), limits = c(0, ylim)) +
+        # DROP background grid
+        theme(
+          panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+          panel.background = element_blank(), axis.line = element_blank()
+        ) +
+        # TRAJECTORY of medians, only with multiple years
+        if (multi) geom_path(aes(group = label), linewidth = 0.25)
+
+      p <- p +
+        # FIRST year, faded dot
+        geom_point(data = first, aes(fill = label), shape = 15, size = 2,
+          alpha = 0.5, show.legend = FALSE) +
+        # LAST year, lines
+        geom_linerange(data = last, aes(ymin = !!ysyms[[1]],
+          ymax = !!ysyms[[3]]), linewidth = size, alpha = alpha) +
+        geom_linerange(data = last, aes(xmin = !!xsyms[[1]],
+          xmax = !!xsyms[[3]]), linewidth = size, alpha = alpha) +
+        # LAST year, median dot
+        geom_point(data = last, aes(fill = label), shape = 21, size = 4) +
+        theme(legend.title = element_blank()) +
+        # LABELS
+        labs(x = expression(SB / SB[MSY]), y = expression(F / F[MSY]))
+
+      # Limit
+      if (!is.null(SBlim) && !is.null(Flim)) {
+        p <- p +
+          annotate(
+            geom = "segment", x = SBlim, xend = Inf, y = Flim, yend = Flim,
+            colour = "gray"
+          ) +
+          annotate(
+            geom = "segment", x = SBlim, xend = SBlim, y = 0, yend = Flim,
+            colour = "gray"
+          ) +
+          annotate("text",
+            x = SBlim, y = 0.10, hjust = -0.10,
+            label = "SB[lim]", parse = TRUE
+          ) +
+          annotate("text",
+            x = xlim * 0.90, y = Flim, vjust = -0.10,
+            label = "F[lim]", parse = TRUE
+          )
+      }
+
+      # Target
+      if (!is.null(SBtarget) && !is.null(Ftarget)) {
+        p <- p + annotate(geom = "segment", x = SBtarget, xend = Inf,
+            y = Ftarget, yend = Ftarget, linewidth = 0.25, linetype = 2) +
+          annotate(geom = "segment", x = SBtarget, xend = SBtarget, y = 0,
+            yend = Ftarget, linewidth = 0.25, linetype = 2) +
+          annotate("text", x = SBtarget, y = 0.10, hjust = -0.10,
+            label = "SB[targ]", parse = TRUE) +
+          annotate("text", x = xlim * 0.90, y = Ftarget, vjust = -0.10,
+            label = "F[targ]", parse = TRUE)
+      }
+
+      return(p)
+    } # }}}
+
+    # kobeTimeSeries {{{
+
+    #' Time series of Kobe quadrant probabilities by MP
+    #'
+    #' Draws one panel per management procedure (MP), with stacked bars showing for
+    #' each year the probability of being in each Kobe quadrant: green, yellow,
+    #' orange and red.
+    #'
+    #' @param data A `data.table` of annual performance statistics, with columns
+    #'   `statistic`, `data`, `year` and `label`. Only rows with `statistic` equal
+    #'   to `"green"`, `"yellow"`, `"orange"` or `"red"` are used. `year` must be a
+    #'   year, not a period name. `label` defines the panels. There should be one
+    #'   row per `label`, `year` and `statistic`. **Note:** bars are rescaled to
+    #'   sum to one, so missing quadrants or repeated rows are not visible in the
+    #'   plot.
+    #'
+    #' @return A `ggplot` object, which can be modified with further `ggplot2`
+    #'   layers and themes.
+    #'
+    #' @examples
+    #' data(pleruns)
+    #' data(statistics)
+    #' # Compute annual Kobe quadrant probabilities
+    #' perf <- performance(pleruns,
+    #'   statistics = statistics[c("green", "yellow", "orange", "red")])
+    #' # Use MP name as label, if missing
+    #' if (is.null(perf[["label"]])) perf[, label := mp]
+    #' # Plot all MPs
+    #' kobeTimeSeries(perf)
+    #' # Plot a single MP
+    #' kobeTimeSeries(perf[label == label[1]])
+    #' # One column of panels
+    #' kobeTimeSeries(perf) +
+    #'   facet_wrap(~label, ncol = 1)
+    #' # Move the legend
+    #' kobeTimeSeries(perf) +
+    #'   theme(legend.position = "right")
+    #' @export
+
+    kobeTimeSeries <- function(data) {
+
+      # COPY data to avoid modifying original
+      data <- copy(data)
+
+      # SUBSET Kobe stats
+      data <- data[, statistic := factor(statistic, levels = c("green", "yellow",
+        "orange", "red"))][!is.na(statistic)]
+
+      # CHECK four quadrants per label and year, summing to 1
+      chk <- data[, .(n = .N, total = sum(data)), by = .(label, year)]
+      stopifnot(
+        "need four quadrants per label and year, summing to 1" =
+          all(chk$n == 4) && isTRUE(all.equal(chk$total, rep(1, nrow(chk))))
       )
+
+      # ADD label if missing
+      if (is.null(data[["label"]]))
+        data[, label := mp]
+
+      # No. of labels
+      nlab <- data[, length(unique(label))]
+
+      # PLO
+      ggplot(data, aes(x = ISOdate(year, 1, 1), y = data, fill = statistic)) +
+        geom_col(position="fill") +
+        # geom_tile(position="fill") +
+        # geom_vline(aes(xintercept=ISOdate(year, 1, 1)), colour="grey", alpha=0.5) +
+        scale_discrete_manual(
+          name = "Kobe Quadrant", aesthetics = c("fill"),
+          values = c(
+            green = "darkgreen", red = "red", yellow = "yellow2",
+            orange = "orange"),
+          # TODO: ADD logical AND symbol \u2227
+          labels = c(
+            green = expression("P("*B>B[MSY]~"\U2227"~F<F[MSY]*")"),
+            yellow = expression("P("*B<B[MSY]~"\U2227"~F<F[MSY]*")"),
+            orange = expression("P("*B>B[MSY]~"\U2227"~F>F[MSY]*")"),
+            red = expression("P("*B<B[MSY]~"\U2227"~F>F[MSY]*")"))) +
+        facet_wrap(~label) +
+        xlab("") +
+        ylab("") +
+        # theme(legend.position = c(.85, .15)) +
+        theme(legend.position = "bottom", 
+        legend.justification = ifelse(nlab == 1, "left", "center")) +
+        scale_y_continuous(labels = percent)
+
+    } # }}}
+
+    # plotTimeSeries {{{
+
+    #' Time series of performance statistics by MP
+    #'
+    #' Plots the distribution across iterations of one or more statistics over
+    #' time, with a panel for each statistic. For each management procedure (MP), a
+    #' median line is drawn with bands for the 0.10 to 0.90 and 0.25 to 0.75
+    #' quantiles. The operating model (OM) history can be added as a grey median
+    #' line with a 0.10 to 0.90 band. A dashed vertical line marks the first year
+    #' with an MP.
+    #'
+    #' @param x A `data.table` of annual performance statistics for the MP runs, in
+    #'   long format, with columns `statistic`, `name`, `data` (the values), `year`,
+    #'   `iter` and `mp`. `name` is parsed as a plotmath expression to label the
+    #'   panels. An optional `label` column names the MPs; otherwise `mp` is used.
+    #' @param y Optional `data.table` of annual performance statistics for the OM,
+    #'   with columns `statistic`, `data`, `year` and, if `byom = TRUE`, `om`. Only
+    #'   years up to the first MP year are drawn, and only for statistics also in
+    #'   `x`. If given, rows of `x` with an empty `mp` are dropped. Statistics must
+    #'   be defined as in `x`, with the same reference points.
+    #' @param statistics Character vector of statistics to plot. Also sets the
+    #'   order of the panels.
+    #' @param worms Individual iterations of `x` to draw as lines. `TRUE` samples
+    #'   five at random, a single number samples that many, and a character vector,
+    #'   or a numeric vector of two or more values, selects those iterations. With a
+    #'   single MP, each iteration gets its own colour; otherwise lines take the
+    #'   colour of their MP. Defaults to `NULL`, for none.
+    #' @param label Whether to name MPs with labels on the plot (`TRUE`) or with a
+    #'   legend (`FALSE`). The default, `NULL`, uses labels for a single statistic
+    #'   and a legend otherwise. Not to be confused with the `label` column of
+    #'   `x`, which sets the text shown.
+    #' @param byom Whether to add a column of panels for each OM. Otherwise
+    #'   quantiles pool all OMs. OM names must match between `x` and `y`.
+    #'
+    #' @return A `ggplot` object, which can be modified with further `ggplot2`
+    #'   layers and themes.
+    #'
+    #' @examples
+    #' data(pleom)
+    #' data(pleruns)
+    #' data(statistics)
+    #' stats <- statistics[c("SB", "R", "C", "F")]
+    #' # Compute annual statistics for MP runs and OM
+    #' perf <- performance(pleruns, statistics = stats)
+    #' hist <- performance(om, statistics = stats)
+    #' # Plot the MP runs
+    #' plotTimeSeries(perf)
+    #' # Add the OM history
+    #' plotTimeSeries(perf, hist)
+    #' # One column of panels per OM
+    #' plotTimeSeries(perf, hist, byom = TRUE)
+    #' # A single statistic, with MPs labelled on the plot
+    #' plotTimeSeries(perf, hist, statistics = "SB")
+    #' # Add chosen iterations
+    #' plotTimeSeries(perf, hist, worms = c("1", "2"))
+    #' # Use FLR's own colourblind-friendly palette
+    #' plotTimeSeries(perf, hist) +
+    #'   scale_fill_flr() +
+    #'   scale_colour_flr()
+    #' @importFrom ggrepel geom_label_repel
+    #' @export
+
+    plotTimeSeries <- function(x, y = NULL, statistics = c("SB", "R", "C", "F"),
+      worms = NULL, label = NULL, byom = FALSE) {
+
+      # CHECK
+      stopifnot(
+        "'y' must be NULL or a table of OM performance" =
+          is.null(y) || is.data.frame(y),
+        "'label' must be NULL, TRUE or FALSE" =
+          is.null(label) || isTRUE(label) || isFALSE(label),
+        "'byom' must be TRUE or FALSE" =
+          isTRUE(byom) || isFALSE(byom),
+        "'byom' requires an 'om' column in 'x' and 'y'" =
+          !byom || ("om" %in% names(x) && (is.null(y) || "om" %in% names(y)))
+      )
+
+      # COPY to avoid modifying original
+      dat <- copy(x)
+
+      # SET label if missing
+      if (!"label" %in% colnames(dat)) {
+        dat[, label := mp]
+      }
+
+      # GET dims
+      yrs <- sort(dat[mp != "", unique(year)])
+      yr <- yrs[ceiling(length(yrs) / 2)]
+
+      # EXTRACT statistics
+      dat <- dat[statistic %in% statistics, ]
+
+      # DROP history in x if OM history is given
+      if (!is.null(y))
+        dat <- dat[mp != "", ]
+
+      # SET name as factor with levels as in 'statistics' argument
+      levs <- dat[, .SD[1], by = statistic][, .(statistic, name)]
+      dat[, name := factor(name,
+        levels = setNames(levs$name, nm = levs$statistic)[statistics])]
+
+      # CONSTRUCT plot
+      p <- ggplot(dat, aes(x = ISOdate(year, 1, 1), y = data, group = label)) +
+        geom_flquantiles(aes(fill = label, colour = label),
+          probs = c(0.10, 0.50, 0.90),
+          alpha = 0.4
+        ) +
+        geom_flquantiles(aes(fill = label, colour = label),
+          probs = c(0.25, 0.50, 0.75),
+          alpha = 0.6
+        ) +
+        xlab("") +
+        ylab("")
+
+      # PANELS by statistic, and by OM if asked
+      if (byom) {
+        p <- p + facet_grid(name ~ om, scales = "free_y",
+          labeller = labeller(name = label_parsed))
+      } else {
+        p <- p + facet_grid(name ~ ., scales = "free_y",
+          labeller = labeller(name = label_parsed))
+      }
+
+      # ADD OM history up to the first MP year
+      if (!is.null(y)) {
+        map <- unique(dat[, .(statistic, name)])
+        cols <- setdiff(names(y), "name")
+        omh <- merge(y[year <= yrs[1], ..cols], map, by = "statistic")
+
+        byv <- c("name", "year", if (byom) "om")
+        qs <- omh[, .(lo = quantile(data, 0.10, na.rm = TRUE),
+          mid = median(data, na.rm = TRUE),
+          hi = quantile(data, 0.90, na.rm = TRUE)), by = byv]
+
+        p <- p +
+          geom_ribbon(data = qs, aes(x = ISOdate(year, 1, 1), ymin = lo,
+            ymax = hi), fill = "grey60", alpha = 0.5, inherit.aes = FALSE) +
+          geom_line(data = qs, aes(x = ISOdate(year, 1, 1), y = mid),
+            inherit.aes = FALSE)
+      }
+
+      # SAMPLE 5 iters if worms=TRUE
+      if (isTRUE(worms)) {
+        worms <- sample(dat[, unique(iter)], 5)
+      # or SAMPLE worms if single value
+      } else if (is.numeric(worms) && length(worms) == 1) {
+        worms <- sample(dat[, unique(iter)], worms)
+      }
+
+      # ADD worms
+      if (is.numeric(worms) || is.character(worms)) {
+
+        wdat <- dat[iter %in% worms]
+
+        # ONE line per om (if present), label and iter
+        cols_id <- intersect(c("om", "label", "iter"), names(wdat))
+        wdat[, worm := do.call(paste, .SD), .SDcols = cols_id]
+
+        if (uniqueN(dat[mp != "", label]) == 1) {
+          # ONE MP: a colour per iter, outside the colour scale
+          its <- unique(wdat$iter)
+          pal <- hcl.colors(length(its), "Dark 3")
+          for (i in seq_along(its)) {
+            p <- p + geom_line(data = wdat[iter == its[i]],
+              aes(group = worm), colour = pal[i], alpha = 0.7)
+          }
+        } else {
+      # SEVERAL MPs: colour by MP
+      p <- p + geom_line(data = wdat, aes(group = worm, colour = label),
+        alpha = 0.5, show.legend = FALSE)
+    }
   }
 
-  return(p)
-} # }}}
+  # ADD line at start of MP years if om
+  if(!is.null(y))
+    p <- p + geom_vline(xintercept = ISOdate(yrs[1], 1, 1),
+      linetype = 4, alpha = 0.3)
 
-# kobeTimeSeries {{{
+  # DEFAULT: labels if a single statistic, legend otherwise
+  if (is.null(label))
+    label <- length(statistics) == 1
 
-kobeTimeSeries <- function(perfts) {
+  if (label) {
+    # KEEP name (and om), so each label goes to its own panel
+    byl <- c("label", "statistic", "name", "year", if (byom) "om")
+    labdat <- dat[mp != "" & year == yr,
+      .(data = median(data, na.rm = TRUE)), by = byl]
+    labdat[, year := ISOdate(year, 1, 1)]
 
-  # SUBSET Kobe stats
-  perfts <- perfts[statistic %in% c("green", "yellow", "orange", "red")]
-
-  perfts[, statistic := factor(statistic, levels=c("green", "yellow", "orange", "red"))]
-
-  # No. of labels
-  nlab <- perfts[, length(unique(label))]
-
-  # PLO
-  ggplot(perfts, aes(x = ISOdate(year, 1, 1), y = data, fill = statistic)) +
-    geom_col(position="fill") +
-    # geom_tile(position="fill") +
-    # geom_vline(aes(xintercept=ISOdate(year, 1, 1)), colour="grey", alpha=0.5) +
-    scale_discrete_manual(
-      name = "Kobe Quadrant", aesthetics = c("fill"),
-      values = c(
-        green = "darkgreen", red = "red", yellow = "yellow2",
-        orange = "orange"),
-      # TODO: ADD logical AND symbol \u2227
-      labels = c(
-        green = expression("P("*B>B[MSY]~"\U2227"~F<F[MSY]*")"),
-        yellow = expression("P("*B<B[MSY]~"\U2227"~F<F[MSY]*")"),
-        orange = expression("P("*B>B[MSY]~"\U2227"~F>F[MSY]*")"),
-        red = expression("P("*B<B[MSY]~"\U2227"~F>F[MSY]*")"))) +
-    facet_wrap(~label) +
-    xlab("") +
-    ylab("") +
-    # theme(legend.position = c(.85, .15)) +
-    theme(legend.position = "bottom", 
-    legend.justification = ifelse(nlab == 1, "left", "center")) +
-    scale_y_continuous(labels = percent)
-
-} # }}}
-
-# plotTimeSeries {{{
-
-plotTimeSeries <- function(dat, statistics = c("SB", "R", "C", "F"), 
-  worms=NULL) {
-
-  # SET label if missing
-  if (!"label" %in% colnames(dat)) {
-    dat[, label := mp]
-  }
-
-  # GET dims
-  yrs <- dat[mp != "", unique(year)]
-  yr <- yrs[floor(length(yrs) / 2)]
-
-  # EXTRACT statistics
-  dat <- dat[statistic %in% statistics, ]
-
-  # SET name as factior with levels as in 'statistics' argument
-  levs <- dat[statistic %in% statistics, .SD[1], by=statistic][, .(statistic, name)]
-  dat[, name := factor(name, levels=setNames(levs$name, nm=levs$statistic)[statistics])]
-
-  # CONSTRUCT plot
-  p <- ggplot(dat, aes(x = ISOdate(year, 1, 1), y = data, group = label)) +
-    geom_flquantiles(aes(fill = label, colour = label),
-      probs = c(0.1, 0.50, 0.90),
-      alpha = 0.4
-    ) +
-    geom_flquantiles(aes(fill = label, colour = label),
-      probs = c(0.25, 0.50, 0.75),
-      alpha = 0.6
-    ) +
-    facet_grid(name ~ ., scales = "free", labeller = label_parsed) +
-    xlab("") +
-    ylab("")
-
-  # SAMPLE 5 iters if worms=TRUE
-  if(isTRUE(worms)) {
-    worms <- sample(dat[, unique(iter)], 5)
-  # or SAMPLE worms if single value
-  } else if (is.numeric(worms) & length(worms) == 1) {
-    worms <- sample(dat[, unique(iter)], worms)
-  }
-
-  # ADD worms by om
-  if(is.numeric(worms) | is.character(worms)) {
-    p <- p + geom_line(data=dat[iter %in% worms],
-      aes(group=interaction(label, iter), colour=as.factor(iter)), alpha=0.5,
-      show.legend=FALSE) +
-      # EXCLUDE iters in worms from legend
-      scale_color_discrete(breaks = unique(p$data$label))
-  }
-
-  # ADD line at start of MP years
-  p <- p + geom_vline(xintercept = ISOdate(yrs[1], 1, 1),
-    linetype = 4, alpha = 0.3)
-
-  # SUBSET data for labels
-  labdat <- p$data[mp != ""][year == yr, .(
-    year = unique(ISOdate(year, 1, 1)),
-    data = median(data)
-  ), by = .(label, statistic)]
-
-  # TEST: ADD labels
-  if (length(statistics) == 1) {
-    p <- p + geom_label_repel(data = labdat, aes(
-      x = year, y = data,
-      label = label, colour = label
-    ), alpha = 0.7) +
-      theme(legend.position = "none", legend.title = element_blank())
+    p <- p + geom_label_repel(data = labdat,
+      aes(x = year, y = data, label = label, colour = label),
+      alpha = 0.7, min.segment.length = 0, show.legend = FALSE) +
+      theme(legend.position = "none")
   } else {
     p <- p +
-      guides(colour = guide_legend(title="", position="bottom", nrow = 1)) +
+      guides(colour = guide_legend(title = "", position = "bottom",
+        nrow = 1)) +
       theme(legend.title = element_blank())
   }
 
@@ -683,59 +1031,79 @@ smry[, text_col := text_col_lookup[as.character(rank_grp)]]
 
 # }}}
 
-# - PLOT from classes
-
 # plotOMruns {{{
 
-plotOMruns <- function(
-  om, runs, limit = missing, target = missing, iter = NULL,
-  probs = c(0.10, 0.25, 0.50, 0.75, 0.90), iyear = dims(om)$maxyear,
-  ylab = "", ylim = "missing"
-) {
-  # CHECK classses
-  if (!is(om, "FLQuant") | !is(runs, "FLQuants")) {
-    stop("om and runs must be of class FLQuant and FLQuants respectively.")
+#' Plot operating model runs and management procedure projections
+#'
+#' Combines a time series of operating model runs with faceted time series for
+#' management procedures. Vertical lines mark the last year in `x` and the
+#' first year in `y`.
+#'
+#' @param x A `data.table` containing the operating model time series, including
+#'   columns `statistic` and `year`, and the columns required by
+#'   `plotTimeSeries()`.
+#' @param y A `data.table` containing management procedure time series,
+#'   including columns `statistic`, `year`, `mp`, and `name`, and the columns
+#'   required by `plotTimeSeries()`. The selected rows must have one unique
+#'   `name` value.
+#' @param statistic A single character string identifying the statistic to
+#'   plot. Defaults to `"SB"`.
+#'
+#' @return A patchwork plot combining the operating model and management
+#'   procedure time series.
+#' @export
+
+plotOMruns <- function(x, y, statistic = "SB") {
+
+  if (!is.character(statistic) || length(statistic) != 1L ||
+      is.na(statistic)) {
+    stop("`statistic` must be a single non-missing character string.")
   }
 
-  # PLOT om
-  p1 <- ggplotFL::plot(om, probs = probs) + xlim(NA, iyear + 1) +
-    geom_vline(xintercept = iyear)
+  sel <- statistic
+  x <- x[statistic == sel]
+  y <- y[statistic == sel]
 
-  # RPs
-  if (!missing(limit)) {
-    p1 <- p1 + geom_hline(aes(yintercept = limit), colour = "red", linetype = 2)
-  }
-  if (!missing(target)) {
-    p1 <- p1 + geom_hline(aes(yintercept = target), colour = "green", linetype = 2)
+  if (nrow(x) == 0L || nrow(y) == 0L) {
+    stop("`x` and `y` must both contain the selected statistic.")
   }
 
-  # iters
-  if (length(iter) == 1) {
-    iter <- unname(unlist(lapply(quantile(c(om[, ac(dims(om)$maxyear)]),
-      probs = seq(0.05, 0.95, length = iter)
-    ), function(i) {
-      which.min(abs(c(om[, ac(dims(om)$maxyear)]) - i))
-    })))
+  label <- unique(y[["name"]])
+  if (length(label) != 1L || is.na(label)) {
+    stop("The selected rows in `y` must have one non-missing `name`.")
   }
 
-  # PLOT mps
-  p2 <- ggplotFL::plot(runs, probs = probs, iter = iter) +
-    facet_wrap(~qname, ncol = 2, dir = "v") +
-    ylab(ylab) + geom_vline(xintercept = iyear)
+  # Convert spaces to plotmath spacing
+  x[, name := sub(" ", "~", name, fixed = TRUE)]
+  y[, name := sub(" ", "~", name, fixed = TRUE)]
 
-  # RPs
-  if (!missing(limit)) {
-    p2 <- p2 + geom_hline(aes(yintercept = limit), colour = "red", linetype = 2)
-  }
-  if (!missing(target)) {
-    p2 <- p2 + geom_hline(aes(yintercept = target), colour = "green", linetype = 2)
-  }
+  axis_label <- parse(text = y[, unique(name)])
 
-  if (!missing(ylim)) {
-    p2 <- p2 + coord_cartesian(ylim = ylim)
-  }
+  top <- left_strips(plotTimeSeries(x, label = FALSE)) +
+    expand_limits(y = c(0, NA)) +
+    scale_fill_manual(values = "grey") +
+    scale_colour_manual(values = "black") +
+    theme(strip.text.y.left = element_text(size = 11)) +
+    geom_vline(
+      xintercept = ISOdate(max(x[["year"]]), 1, 1),
+      linetype = 4, alpha = 0.3
+    )
 
-  p <- p1 + p2 + plot_layout(ncol = 1, heights = c(1, length(runs) / 2))
+  bottom <- plotTimeSeries(y, label = FALSE) +
+    facet_wrap(~mp, ncol = 2) +
+    ylab(axis_label) +
+    theme(axis.title.y = element_text(size = 11)) +
+    expand_limits(y = c(0, NA)) +
+    geom_vline(
+      xintercept = ISOdate(min(y[["year"]]), 1, 1),
+      linetype = 4, alpha = 0.3
+    )
 
-  return(p)
-} # }}}
+  nrows <- ceiling(length(unique(y[["mp"]])) / 2)
+
+  (top / free(bottom, type = "label", side = "l")) +
+    plot_layout(heights = c(1, nrows)) &
+    theme(legend.position = "none")
+}
+
+# }}}
