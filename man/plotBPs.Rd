@@ -2,44 +2,86 @@
 % Please edit documentation in R/plots.R
 \name{plotBPs}
 \alias{plotBPs}
-\title{Boxplot by MP for a range of statistics
-Figure 3}
+\title{Boxplot by MP for a set of performance statistics}
 \usage{
 plotBPs(
   data,
   statistics = unique(data$statistic),
   size = 3,
-  target = missing,
-  limit = missing,
-  reference = missing,
+  target = NULL,
+  limit = NULL,
+  reference = NULL,
   yminmax = c(0.1, 0.9),
   lowupp = c(0.25, 0.75),
   show.mean = NULL
 )
 }
+\arguments{
+\item{data}{A \code{data.table} of performance statistics in long format, for a
+single year, with columns \code{statistic}, \code{name}, \code{data} (the values), \code{year},
+\code{biol} and \code{mp}. An optional \code{label} column sets how MPs are named and,
+if a factor, how they are ordered. Otherwise \code{mp} is used, in order of
+appearance. Values of \code{name} are parsed as plotmath expressions to label
+the panels. \strong{Note:} \code{label} is added or converted to a factor by
+reference, so the object passed in is modified.}
+
+\item{statistics}{Character vector of statistics to plot, matched against
+\code{data$statistic}. Also sets the order of the panels. Defaults to all
+statistics in \code{data}.}
+
+\item{size}{Size of the point drawn at the centre of each box, which keeps
+very thin boxes visible.}
+
+\item{target, limit, reference}{Named numeric vectors, with names matching
+values of \code{statistic}, giving horizontal lines to add to those panels.
+Targets are drawn in green, limits in red and references in gray. Omit the
+argument to draw no line; do not pass \code{NULL}.}
+
+\item{yminmax}{Numeric vector of length two with the quantiles for the lower
+and upper ends of the whiskers.}
+
+\item{lowupp}{Numeric vector of length two with the quantiles for the lower
+and upper edges of the box.}
+
+\item{show.mean}{Character vector of statistics for which the mean replaces
+the median, both as the line and the point. Point is then coloured black.}
+}
+\value{
+A \code{ggplot} object, which can be modified with further \code{ggplot2}
+layers and scales.
+}
 \description{
-Boxplot by MP for a range of statistics
-Figure 3
+Draws one boxplot per management procedure (MP), with a panel for each
+performance statistic. By default the box spans the 0.25 to 0.75 quantiles,
+the whiskers the 0.10 to 0.90 quantiles, and the line and point mark the
+median. No outliers are drawn.
+}
+\details{
+Panels are wrapped by statistic if \code{data} holds a single \code{biol}, and laid
+out as a statistic by \code{biol} grid otherwise.
 }
 \examples{
-data(perf)
-# A data.table of performance statistics per run,
-head(perf)
-# plot selected statistics
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"))
+data(pleruns)
+# Get long-term performance
+perf <- performance(pleruns, period=list(long=2041:2055))
+# Plot all statistics
+plotBPs(perf)
+# Plot selected statistics
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"))
 # Use FLR's own colourblind-friendly palette
-plotBPs(perf, statistics=c("SB0", "FMSY", "green")) +
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim")) +
   scale_fill_flr()
-# Add targets and limits by statistics, as named vectors
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"),
-  target=c(SB0=0.40, FMSY=1, green=0.5), limit=c(SB0=0.10))
-# Add references inm gray
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"),
-  reference=c(SB0=0.50))
-# size controls the diameter of the point behind thin boxplots
-plotBPs(perf, statistics=c("SB0", "FMSY", "green"), size=3)
-# Signal MPs by type (color) and target level (hue)
-plotBPs(perf, statistics=c("SB0", "FMSY", "green")) +
-scale_fill_manual(values=c("#f70e4a", "#fa537d", "#fc98b1",
- "#1189af", "#30beeb", "#83d8f3"))
+# Add targets and limits by statistic, as named vectors
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"),
+  target = c(SBMSY = 1, FMSY = 1, PSBlim = 0.05), limit = c(FMSY = 1))
+# Add references in gray
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"),
+  reference = c(PSBlim = 0.05))
+# size controls the diameter of the point drawn on each box
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim"), size = 3)
+# Signal six MPs by type (hue) and target level (lightness)
+plotBPs(perf, statistics = c("SBMSY", "FMSY", "PSBlim")) +
+  scale_fill_manual(values = c(
+    "#f70e4a", "#fa537d", "#fc98b1",
+    "#1189af", "#30beeb", "#83d8f3"))
 }
