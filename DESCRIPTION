@@ -5,6 +5,8 @@ Authors@R: c(person(given = "Iago", family = "Mosqueira", role = c("aut", "cre")
   email = "iago.mosqueira@wur.nl"))
 Description: A set of plots and visualization tools to explore and present the
   results of Management Strategy Evaluation (MSE) analyses.
+URL: https://mseviz.flrproject.org/, https://github.com/flr/mseviz
+Additional_repositories: https://flr.r-universe.dev
 Depends:
   R(>= 4.0),
   methods,
