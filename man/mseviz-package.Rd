@@ -11,6 +11,8 @@ Tools for visualising management strategy evaluation (MSE) results.
 \seealso{
 Useful links:
 \itemize{
+  \item \url{https://mseviz.flrproject.org/}
+  \item \url{https://github.com/flr/mseviz}
   \item Report bugs at \url{https://github.com/iagomosqueira/mseviz/issues}
 }
 
